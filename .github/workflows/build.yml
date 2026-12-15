@@ -1,0 +1,85 @@
+name: Firmware bauen
+
+# Startet bei jeder Aenderung im Repo und per Knopf unter "Actions" -> "Firmware bauen" -> "Run workflow".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      firmware_tag:
+        description: "Meshtastic-Version (Tag aus github.com/meshtastic/firmware/tags)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  # Standard-Version. Fuer ein Update nur diese Zeile aendern (oder beim Start eine andere eintragen).
+  DEFAULT_FIRMWARE_TAG: v2.8.3.65961e2
+  BOARD: rak_wismeshtag
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version festlegen
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.firmware_tag }}"
+          [ -z "$TAG" ] && TAG="$DEFAULT_FIRMWARE_TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: rak_alert holen
+        uses: actions/checkout@v4
+
+      - name: Meshtastic-Firmware holen
+        uses: actions/checkout@v4
+        with:
+          repository: meshtastic/firmware
+          ref: ${{ steps.ver.outputs.tag }}
+          path: fw
+          submodules: recursive
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Werkzeuge installieren
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r fw/.github/actions/setup-base/requirements.txt
+
+      - name: SOS-Aenderungen einbauen
+        run: python3 patch/apply_sos.py fw
+
+      - name: Firmware kompilieren
+        working-directory: fw
+        run: |
+          mkdir -p release
+          bash bin/build-nrf52.sh "$BOARD"
+
+      - name: Dateien einsammeln
+        run: |
+          mkdir -p out
+          cp fw/release/firmware-${BOARD}-*.uf2 out/
+          cp fw/release/firmware-${BOARD}-*-ota.zip out/ 2>/dev/null || true
+          ls -la out
+
+      - name: Als Artefakt ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: rak_alert-${{ steps.ver.outputs.tag }}
+          path: out/*
+
+      - name: Als Release veroeffentlichen (einfacher Download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "rak_alert ${{ github.run_number }} (Meshtastic ${{ steps.ver.outputs.tag }})"
+          body: |
+            SOS-Firmware fuer den RAK WisMesh Tag.
+            Einfachklick = "Hilfe" mit Glocke + Position auf dem Primaerkanal + Bestaetigungston.
+            Zum Flashen die .uf2-Datei nehmen (siehe README).
+          files: out/*
