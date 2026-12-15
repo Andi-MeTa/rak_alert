@@ -1,9 +1,12 @@
 name: Firmware bauen
 
-# Startet bei jeder Aenderung im Repo und per Knopf unter "Actions" -> "Firmware bauen" -> "Run workflow".
+# Startet bei Aenderungen am Patch oder Workflow (nicht bei Doku) und per Knopf unter "Actions" -> "Firmware bauen" -> "Run workflow".
 on:
   push:
     branches: [main]
+    paths:
+      - "patch/**"
+      - ".github/workflows/**"
   workflow_dispatch:
     inputs:
       firmware_tag:
@@ -31,10 +34,10 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: rak_alert holen
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Meshtastic-Firmware holen
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: meshtastic/firmware
           ref: ${{ steps.ver.outputs.tag }}
@@ -42,7 +45,7 @@ jobs:
           submodules: recursive
 
       - name: Python einrichten
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -68,7 +71,7 @@ jobs:
           ls -la out
 
       - name: Als Artefakt ablegen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rak_alert-${{ steps.ver.outputs.tag }}
           path: out/*
