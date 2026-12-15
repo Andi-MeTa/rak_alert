@@ -13,3 +13,10 @@
 - **Erkennungsmerkmal ist das Glockenzeichen 0x07 im Text.** Die Paket-Priorität `ALERT` wirkt nur in der Sendewarteschlange des Tags und kommt beim Empfänger nicht an.
 - **Bestätigungston spielt auch bei Buzzer-Modus „nur Benachrichtigungen“.** Der Modus wird kurz übergangen und danach wiederhergestellt. Zusätzlicher tiefer Ton = keine GPS-Position.
 - Der Ton bedeutet „vom Tag abgeschickt“, **nicht** „angekommen“. Eine Empfangsbestätigung ist ein möglicher Ausbau.
+
+## 2026-12-15 – Entwarnung (offen, nicht eingebaut)
+
+- **Idee:** Ein Erwachsener vor Ort sendet per langem Druck „Entwarnung“, und Tohoop beendet den Alarm.
+- **Stand:** Vorerst nicht eingebaut.
+- **Technischer Haken:** Das Ereignis „langer Druck“ (ab 0,5 s) feuert auch dann, wenn man den Knopf zum Ausschalten hält (Ausschalten ab ca. 3,9 s). Würde man die Entwarnung einfach auf „langer Druck“ legen, ginge bei jedem Ausschalten eine Entwarnung raus.
+- **Falls gewünscht:** Die Entwarnung beim Loslassen auslösen, und zwar nur bei einer Haltezeit von ca. 1–3 s. Das erfordert eine Änderung in `ButtonThread.cpp` (Ereignis `BUTTON_EVENT_LONG_RELEASED`).
