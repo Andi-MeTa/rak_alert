@@ -8,7 +8,22 @@ Eigene Meshtastic-Firmware für den **RAK WisMesh Tag**. Ein **Einfachklick** au
    Folgt danach noch ein **tiefer Ton**, hatte der Tag keine GPS-Position.
 
 Eine Sperre verhindert, dass innerhalb von 10 Sekunden ein zweiter Alarm ausgelöst wird.
-Alle anderen Knopffunktionen bleiben wie im Original (Doppelklick = Position, Dreifachklick = GPS an/aus, langer Druck = Aus).
+
+Ein **Dreifachklick** sendet die **Entwarnung**:
+
+1. Textnachricht **„Entwarnung“** ohne Glocke auf dem Primärkanal.
+2. Die aktuelle Position wird gesendet.
+3. Der Tag spielt **drei absteigende Töne**. Die Sperre ist danach aufgehoben, ein neuer Hilferuf geht also sofort.
+
+| Drücken | Funktion |
+|---|---|
+| 1× | Hilferuf |
+| 2× | Position senden (Original) |
+| 3× | Entwarnung (ersetzt GPS an/aus) |
+| 4× | Töne stumm/an (Original) |
+| ca. 4 s halten | Ausschalten (Original) |
+
+Das GPS lässt sich nur noch über die App ein- und ausschalten.
 
 ## Firmware herunterladen
 
@@ -30,4 +45,4 @@ Bricht der Schritt „SOS-Änderungen einbauen“ ab, hat Meshtastic den Code um
 ## Empfang
 
 - **Meshtastic-App:** Die Nachricht erscheint im Primärkanal.
-- **Tohoop:** Die App muss Text mit dem Zeichen `\u0007` als kritischen Alarm behandeln. Das Prioritätsfeld wird nicht über Funk übertragen, das Glockenzeichen ist deshalb das einzige Merkmal.
+- **Tohoop:** Die App muss Text mit dem Zeichen `\u0007` als kritischen Alarm behandeln. Das Prioritätsfeld wird nicht über Funk übertragen, das Glockenzeichen ist deshalb das einzige Merkmal. Der Text „Entwarnung“ vom selben Gerät beendet den Alarm.

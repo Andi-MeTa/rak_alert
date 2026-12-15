@@ -17,6 +17,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 SOS_TEXT = "Hilfe"          # Nachrichtentext (das Glockenzeichen \a kommt automatisch davor)
 SOS_SPERRE_MS = 10000       # so lange nach einem Alarm wird kein weiterer gesendet
+ENTWARNUNG_TEXT = "Entwarnung"  # Text bei Dreifachklick (ohne Glocke)
 # ---------------------------------------------------------------------------
 
 root = Path(sys.argv[1] if len(sys.argv) > 1 else "fw")
@@ -38,7 +39,7 @@ def edit(rel, anchor, new, count=1):
 # 1) Neues Ereignis fuer den SOS-Knopf
 edit("src/input/InputBroker.h",
      "INPUT_BROKER_SEND_PING = 0xaf,",
-     "INPUT_BROKER_SEND_PING = 0xaf,\n    INPUT_BROKER_SEND_SOS = 0xb0, // RAK_ALERT")
+     "INPUT_BROKER_SEND_PING = 0xaf,\n    INPUT_BROKER_SEND_SOS = 0xb0, // RAK_ALERT\n    INPUT_BROKER_SEND_ALL_CLEAR = 0xb1, // RAK_ALERT")
 
 # 2) Einfachklick auf SOS legen (nur wenn RAK_ALERT_SOS gesetzt ist)
 edit("src/input/InputBroker.cpp",
@@ -47,6 +48,7 @@ edit("src/input/InputBroker.cpp",
      "            userConfigNoScreen.triplePress = INPUT_BROKER_GPS_TOGGLE;\n"
      "#ifdef RAK_ALERT_SOS\n"
      "            userConfigNoScreen.singlePress = INPUT_BROKER_SEND_SOS; // RAK_ALERT: Einfachklick = Hilfe\n"
+     "            userConfigNoScreen.triplePress = INPUT_BROKER_SEND_ALL_CLEAR; // RAK_ALERT: Dreifachklick = Entwarnung\n"
      "#endif\n"
      "            UserButtonThread->initButton(userConfigNoScreen);")
 
@@ -54,7 +56,8 @@ edit("src/input/InputBroker.cpp",
 edit("src/buzz/buzz.h",
      "void playClick();",
      "void playClick();\n"
-     "void playSosConfirm(bool withPosition); // RAK_ALERT")
+     "void playSosConfirm(bool withPosition); // RAK_ALERT\n"
+     "void playAllClearConfirm(); // RAK_ALERT")
 
 buzz_cpp = root / "src/buzz/buzz.cpp"
 s = buzz_cpp.read_text(encoding="utf-8")
@@ -78,6 +81,16 @@ void playSosConfirm(bool withPosition)
     }
     config.device.buzzer_mode = savedMode;
 }
+
+// RAK_ALERT: Tonfolge "Entwarnung ist raus" – drei absteigende Toene.
+void playAllClearConfirm()
+{
+    const auto savedMode = config.device.buzzer_mode;
+    config.device.buzzer_mode = meshtastic_Config_DeviceConfig_BuzzerMode_ALL_ENABLED;
+    ToneDuration melody[] = {{NOTE_G5, 250}, {NOTE_SILENT, 60}, {NOTE_E5, 250}, {NOTE_SILENT, 60}, {NOTE_C5, 500}};
+    playTones(melody, sizeof(melody) / sizeof(ToneDuration));
+    config.device.buzzer_mode = savedMode;
+}
 '''
     buzz_cpp.write_text(s, encoding="utf-8")
     print("+ src/buzz/buzz.cpp")
@@ -90,20 +103,20 @@ edit("src/modules/SystemCommandsModule.cpp",
      '#include "modules/ExternalNotificationModule.h"',
      '#include "modules/ExternalNotificationModule.h"\n'
      '#include "Router.h"     // RAK_ALERT\n'
-     '#include "buzz/buzz.h"  // RAK_ALERT')
+     '#include "buzz/buzz.h"  // RAK_ALERT\n'
+     'static uint32_t rakAlertLastSos = 0; // RAK_ALERT: Sperre gegen Mehrfach-SOS')
 
 edit("src/modules/SystemCommandsModule.cpp",
      "    // Power control\n    case INPUT_BROKER_SHUTDOWN:",
      f'''    // RAK_ALERT: Hilferuf (Glocke + Text) und Position auf dem Primaerkanal
     case INPUT_BROKER_SEND_SOS: {{
-        static uint32_t lastSos = 0;
-        if (lastSos != 0 && millis() - lastSos < {SOS_SPERRE_MS}UL) {{
+        if (rakAlertLastSos != 0 && millis() - rakAlertLastSos < {SOS_SPERRE_MS}UL) {{
             LOG_INFO("RAK_ALERT: SOS gesperrt (zu kurz nach dem letzten)");
             return true;
         }}
-        lastSos = millis();
-        if (lastSos == 0)
-            lastSos = 1;
+        rakAlertLastSos = millis();
+        if (rakAlertLastSos == 0)
+            rakAlertLastSos = 1;
 
         static const char sosText[] = "{sos_text_c}";
         meshtastic_MeshPacket *p = router->allocForSending();
@@ -122,6 +135,27 @@ edit("src/modules/SystemCommandsModule.cpp",
         LOG_INFO("RAK_ALERT: Position %s", withPosition ? "gesendet" : "nicht verfuegbar");
 
         playSosConfirm(withPosition);
+        return true;
+    }}
+    // RAK_ALERT: Entwarnung (ohne Glocke) und Position auf dem Primaerkanal
+    case INPUT_BROKER_SEND_ALL_CLEAR: {{
+        rakAlertLastSos = 0; // nach Entwarnung ist sofort ein neuer Hilferuf moeglich
+        static const char clearText[] = "{ENTWARNUNG_TEXT}";
+        meshtastic_MeshPacket *p = router->allocForSending();
+        p->to = NODENUM_BROADCAST;
+        p->channel = 0; // Primaerkanal
+        p->want_ack = false;
+        p->priority = meshtastic_MeshPacket_Priority_HIGH;
+        p->decoded.portnum = meshtastic_PortNum_TEXT_MESSAGE_APP;
+        p->decoded.payload.size = strlen(clearText);
+        memcpy(p->decoded.payload.bytes, clearText, p->decoded.payload.size);
+        service->sendToMesh(p, RX_SRC_LOCAL, true);
+        LOG_INFO("RAK_ALERT: Entwarnung gesendet");
+
+        service->refreshLocalMeshNode();
+        service->trySendPosition(NODENUM_BROADCAST, true);
+
+        playAllClearConfirm();
         return true;
     }}
     // Power control
